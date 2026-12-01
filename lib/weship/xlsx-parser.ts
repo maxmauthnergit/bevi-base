@@ -57,6 +57,14 @@ function parseAmount(v: unknown): number {
   return parseFloat(s.replace(/[^\d.,-]/g, '').replace(',', '.')) || 0
 }
 
+// True when the reference cell points at a Shopify order ("#bevi_0242759",
+// "bevi_0242759", "#1234", "1234"). Storage lines carry non-order references
+// such as "Volume/2026-05-31".
+function isOrderRef(raw: string): boolean {
+  const s = raw.trim()
+  return /^#/.test(s) || /^\d+$/.test(s) || /^bevi_\d+$/i.test(s)
+}
+
 function normaliseOrderRef(raw: string): string {
   const s = raw.trim()
   // Handle numeric-only refs (WeShip may strip the #)
@@ -155,8 +163,11 @@ export async function getWeShipMonthData(month: string): Promise<WeShipMonthData
         const amt     = parseAmount(row[amountCol])
         if (!amt) continue
 
-        // Storage fees are not per-order — accumulate separately
-        if (matchesAny(svcLow, STORAGE_KEYWORDS)) {
+        // Storage fees are not per-order — accumulate separately.
+        // Only rows without an order reference count as storage: the keyword
+        // match is a substring match, so per-order lines whose name happens to
+        // contain "lager" (e.g. package inserts) must stay with their order.
+        if (!isOrderRef(ref) && matchesAny(svcLow, STORAGE_KEYWORDS)) {
           lagergebuehr += amt
           continue
         }
